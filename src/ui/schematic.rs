@@ -86,6 +86,7 @@ pub fn show(ui: &mut egui::Ui, circuit: &Circuit, sim: Option<&SimResult>, selec
 
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         let (resp, painter) = ui.allocate_painter(needed.max(avail), Sense::click());
+        painter.rect_filled(resp.rect, 0, theme::PAPER);
         let origin = resp.rect.min + margin;
         let y_of = |node: &str| origin.y + rank[node] as f32 * dy;
         let placed: Vec<Placed> = ordered
@@ -133,7 +134,7 @@ pub fn show(ui: &mut egui::Ui, circuit: &Circuit, sim: Option<&SimResult>, selec
         for pl in &placed {
             let part = pl.part;
             let is_sel = selected.as_deref() == Some(part.id.as_str());
-            let ink = if is_sel { theme::HI } else { theme::TEXT };
+            let ink = if is_sel { theme::SEL } else { theme::TEXT };
             let stroke = Stroke::new(if is_sel { 1.6 } else { 1.0 }, ink);
             let current = sim.and_then(|s| s.current(&part.id));
             let (y0, y1) = (y_of(&pl.nodes[0]), y_of(pl.nodes.last().unwrap()));
@@ -195,7 +196,7 @@ pub fn show(ui: &mut egui::Ui, circuit: &Circuit, sim: Option<&SimResult>, selec
                 painter.text(label_at + vec2(0.0, 4.0), Align2::LEFT_TOP, format!("{:.2} mA", milliamps(i)), FontId::monospace(11.0), theme::ACCENT);
             }
             if flagged.contains(&part.id) {
-                painter.rect_stroke(bounds.expand(6.0), 0, Stroke::new(1.0, theme::HI), StrokeKind::Outside);
+                painter.rect_stroke(bounds.expand(6.0), 0, Stroke::new(1.0, theme::SEL), StrokeKind::Outside);
             }
             if pointer.is_some_and(|m| bounds.contains(m)) {
                 hovered = Some(part);
