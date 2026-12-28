@@ -41,7 +41,7 @@ pub struct Out {
     pub notice: Option<String>,
 }
 
-const HOLE: Color32 = Color32::from_gray(0x8c);
+const HOLE: Color32 = Color32::from_gray(0x55);
 const LEAD: Color32 = theme::DIM;
 /// Positive side of rails, battery leads and symbols.
 pub const PLUS: Color32 = Color32::from_rgb(0xd8, 0x4a, 0x3e);
@@ -190,19 +190,22 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
             Drag::Body { id, grab, start } => {
                 let delta = m - *grab;
                 let moved: Option<Vec<Hole>> = start.iter().map(|h| g.nearest(g.hole(*h) + delta)).collect();
-                if let (Some(legs), Some(part)) = (moved, circuit.part(id)) && legs != part.legs && circuit.fits(&legs, Some(id)) {
-                    circuit.part_mut(id).unwrap().legs = legs;
+                if let (Some(legs), Some(part)) = (moved, circuit.part(id)) {
+                    if legs != part.legs && circuit.fits(&legs, Some(id)) {
+                        circuit.part_mut(id).unwrap().legs = legs;
+                    }
                 }
             }
             Drag::NewWire { .. } => {}
         }
     }
     if resp.drag_stopped() {
-        if let (Some(Drag::NewWire { from }), Some(m)) = (&ed.drag, pointer)
-            && let Some(to) = g.nearest(m).filter(|to| to != from && circuit.occupant(*to).is_none())
-            && let Some(id) = circuit.add_with_legs(Kind::Wire, vec![*from, to])
-        {
-            ed.selected = Some(id);
+        if let (Some(Drag::NewWire { from }), Some(m)) = (&ed.drag, pointer) {
+            if let Some(to) = g.nearest(m).filter(|to| to != from && circuit.occupant(*to).is_none()) {
+                if let Some(id) = circuit.add_with_legs(Kind::Wire, vec![*from, to]) {
+                    ed.selected = Some(id);
+                }
+            }
         }
         ed.drag = None;
     }
@@ -229,8 +232,7 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
         Some(_) if !circuit.parts.is_empty() => theme::ACCENT,
         _ => theme::EDGE,
     };
-    painter.rect_filled(board_rect, 2, theme::PAPER);
-    painter.rect_stroke(board_rect, 2, Stroke::new(if outline == theme::EDGE { 1.0 } else { 2.0 }, outline), StrokeKind::Outside);
+    painter.rect_stroke(board_rect, 0, Stroke::new(1.0, outline), StrokeKind::Outside);
 
     // Rail rules and the center trench.
     let x0 = g.origin.x + p * 0.5;
@@ -295,7 +297,7 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
         if let Some(part) = circuit.part(id) {
             let s = layout(&g, part);
             let r = Rect::from_points(&[s.legs.clone(), vec![s.body]].concat()).expand(p * 0.7);
-            painter.rect_stroke(r, 0, Stroke::new(1.0, theme::SEL.gamma_multiply(0.4 + 0.6 * pulse)), StrokeKind::Outside);
+            painter.rect_stroke(r, 0, Stroke::new(1.0, theme::HI.gamma_multiply(0.4 + 0.6 * pulse)), StrokeKind::Outside);
             ui.ctx().request_repaint();
         }
     }
@@ -332,10 +334,10 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
     if let (Some(Drag::NewWire { from }), Some(m)) = (&ed.drag, pointer) {
         let target = g.nearest(m).filter(|h| h != from && circuit.occupant(*h).is_none());
         let end = target.map(|h| g.hole(h)).unwrap_or(m);
-        painter.line_segment([g.hole(*from), end], Stroke::new(p * 0.13, theme::SEL));
-        painter.circle_filled(g.hole(*from), p * 0.13, theme::SEL);
+        painter.line_segment([g.hole(*from), end], Stroke::new(p * 0.13, theme::HI));
+        painter.circle_filled(g.hole(*from), p * 0.13, theme::HI);
         if let Some(h) = target {
-            painter.circle_stroke(g.hole(h), p * 0.4, Stroke::new(1.0, theme::SEL));
+            painter.circle_stroke(g.hole(h), p * 0.4, Stroke::new(1.0, theme::HI));
         }
     }
     if let (Some(kind), Some(at)) = (palette_hover, hovered_hole) {
@@ -360,25 +362,27 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
     }
 
     // ---- Hover info ----------------------------------------------------------
-    if ed.drag.is_none() && palette_hover.is_none() && let Some(m) = pointer.filter(|m| rect.contains(*m)) {
-        let on_part = part_at(&g, circuit, m).or_else(|| hovered_hole.and_then(|h| circuit.occupant(h)).map(|(p, _)| p));
-        if let Some(part) = on_part {
-            let mut text = part.describe();
-            if let Some(i) = view.sim.and_then(|s| s.current(&part.id)) {
-                text.push_str(&format!("\n{:.2} mA", milliamps(shown_current(part.kind, i))));
+    if ed.drag.is_none() && palette_hover.is_none() {
+        if let Some(m) = pointer.filter(|m| rect.contains(*m)) {
+            let on_part = part_at(&g, circuit, m).or_else(|| hovered_hole.and_then(|h| circuit.occupant(h)).map(|(p, _)| p));
+            if let Some(part) = on_part {
+                let mut text = part.describe();
+                if let Some(i) = view.sim.and_then(|s| s.current(&part.id)) {
+                    text.push_str(&format!("\n{:.2} mA", milliamps(shown_current(part.kind, i))));
+                }
+                for (leg, h) in part.legs.iter().enumerate() {
+                    let v = view.sim.and_then(|s| s.voltage(h)).map(|v| format!("  {v:.2} V")).unwrap_or_default();
+                    text.push_str(&format!("\n{}: {}{v}", part.kind.leg_names()[leg], h.short()));
+                }
+                resp.clone().on_hover_text_at_pointer(text);
+            } else if let Some(h) = hovered_hole {
+                let mut text = format!("{}  ·  net {}", h.label(), h.net_key());
+                if let Some(v) = view.sim.and_then(|s| s.voltage(&h)) {
+                    text.push_str(&format!("\n{v:.2} V"));
+                }
+                text.push_str("\ndrag from here to draw a wire");
+                resp.clone().on_hover_text_at_pointer(text);
             }
-            for (leg, h) in part.legs.iter().enumerate() {
-                let v = view.sim.and_then(|s| s.voltage(h)).map(|v| format!("  {v:.2} V")).unwrap_or_default();
-                text.push_str(&format!("\n{}: {}{v}", part.kind.leg_names()[leg], h.short()));
-            }
-            resp.clone().on_hover_text_at_pointer(text);
-        } else if let Some(h) = hovered_hole {
-            let mut text = format!("{}  ·  net {}", h.label(), h.net_key());
-            if let Some(v) = view.sim.and_then(|s| s.voltage(&h)) {
-                text.push_str(&format!("\n{v:.2} V"));
-            }
-            text.push_str("\ndrag from here to draw a wire");
-            resp.clone().on_hover_text_at_pointer(text);
         }
     }
     if ed.drag.is_some() || palette_hover.is_some() {
@@ -400,9 +404,10 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
     let (mid, dir, normal) = (s.mid, s.dir, s.normal);
     let tag_font = FontId::monospace((p * 0.4).clamp(9.0, 12.0));
     let small = FontId::monospace((p * 0.32).clamp(8.0, 10.0));
-    // Flat bodies in the parts' real colors; dark ones get a grey edge, the selected part a blue one.
+    // Flat bodies in the parts' real colors; dark ones get a grey edge, the selected part a white one.
+    let ink = a(if selected { theme::HI } else { theme::TEXT });
     let edge = |dark: bool| match (selected, dark) {
-        (true, _) => Stroke::new(1.5, theme::SEL),
+        (true, _) => Stroke::new(1.0, theme::HI),
         (false, true) => Stroke::new(1.0, a(PART_EDGE)),
         (false, false) => Stroke::NONE,
     };
@@ -435,12 +440,6 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
         Kind::Wire => {
             let color = a(wire_color(part.color.as_deref()));
             let w = if selected { p * 0.2 } else { p * 0.13 };
-            // A thin dark edge keeps light wires visible on the white board.
-            let edge = if selected { theme::SEL } else { a(PART_EDGE) };
-            painter.line_segment([p0, p1], Stroke::new(w + 2.0, edge));
-            for q in [p0, p1] {
-                painter.circle_filled(q, p * 0.13 + 1.0, edge);
-            }
             painter.line_segment([p0, p1], Stroke::new(w, color));
             for q in [p0, p1] {
                 painter.circle_filled(q, p * 0.13, color);
@@ -450,8 +449,8 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
             let r = Rect::from_center_size(s.body, vec2(p * 2.2, p * 2.4));
             painter.rect(r, 0, a(BLACK_PART), edge(true), StrokeKind::Inside);
             let v = part.value.map(|v| fmt_si(v, "V")).unwrap_or("V?".into());
-            painter.text(r.center(), Align2::CENTER_CENTER, v.replace(' ', ""), tag_font.clone(), a(Color32::from_gray(0xee)));
-            painter.text(r.center_top() + vec2(0.0, p * 0.35), Align2::CENTER_CENTER, "+ −", small.clone(), a(Color32::from_gray(0xaa)));
+            painter.text(r.center(), Align2::CENTER_CENTER, v.replace(' ', ""), tag_font.clone(), ink);
+            painter.text(r.center_top() + vec2(0.0, p * 0.35), Align2::CENTER_CENTER, "+ −", small.clone(), a(theme::DIM));
         }
         Kind::Resistor | Kind::Diode => {
             let len = ((p1 - p0).length() * 0.55).min(p * 2.4);
@@ -481,7 +480,7 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
                 painter.circle_stroke(s.body, r + p * 0.3, Stroke::new(1.0, a(bright.gamma_multiply(lit))));
             }
             let edge = if lit > 0.05 { bright } else { bright.gamma_multiply(0.55) };
-            painter.circle(s.body, r, a(lerp(theme::PAPER, bright, lit)), Stroke::new(1.0, a(edge)));
+            painter.circle(s.body, r, a(lerp(theme::BG, bright, lit)), Stroke::new(1.0, a(edge)));
             // Long leg (+) marker.
             painter.text(p0 - dir * p * 0.55, Align2::CENTER_CENTER, "+", small.clone(), a(theme::DIM));
         }
@@ -537,7 +536,7 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
     // Leg handles on the selected part.
     if selected {
         for l in &s.legs {
-            painter.rect_stroke(Rect::from_center_size(*l, Vec2::splat(p * 0.5)), 0, Stroke::new(1.0, theme::SEL), StrokeKind::Middle);
+            painter.rect_stroke(Rect::from_center_size(*l, Vec2::splat(p * 0.5)), 0, Stroke::new(1.0, theme::HI), StrokeKind::Middle);
         }
     }
 
@@ -554,7 +553,7 @@ fn draw_part(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult>, 
             (Kind::Resistor | Kind::Capacitor | Kind::Pot, Some(unit), Some(v)) => format!("{} {}", part.id, fmt_si(v, unit).replace(' ', "")),
             _ => part.id.clone(),
         };
-        painter.text(tag_at, Align2::CENTER_CENTER, tag, tag_font.clone(), a(if selected { theme::SEL } else { theme::DIM }));
+        painter.text(tag_at, Align2::CENTER_CENTER, tag, tag_font.clone(), a(if selected { theme::HI } else { theme::DIM }));
     }
 }
 
@@ -577,7 +576,7 @@ fn draw_readout(painter: &Painter, g: &Geom, part: &Part, sim: Option<&SimResult
     let small = FontId::monospace((p * 0.34).clamp(8.0, 11.0));
     let galley = painter.layout_no_wrap(format!("{:.2}mA", milliamps(shown_current(part.kind, i))), small, theme::ACCENT);
     let r = Rect::from_center_size(at, galley.size() + vec2(4.0, 0.0));
-    painter.rect_filled(r, 0, theme::PAPER);
+    painter.rect_filled(r, 0, theme::BG);
     painter.galley(r.min + vec2(2.0, 0.0), galley, theme::ACCENT);
 }
 
@@ -654,7 +653,7 @@ pub fn icon(painter: &Painter, r: Rect, kind: Kind) {
     let w = r.width();
     let ink = Stroke::new(1.0, theme::TEXT);
     let lead = Stroke::new(1.0, LEAD);
-    let fill = theme::PAPER;
+    let fill = theme::BG;
     let legs = |xs: &[f32], len: f32| {
         for x in xs {
             painter.line_segment([c + vec2(w * x, 0.0), c + vec2(w * x, w * len)], lead);
