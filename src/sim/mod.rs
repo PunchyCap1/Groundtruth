@@ -230,26 +230,6 @@ mod tests {
     }
 
     #[test]
-    fn resistor_is_judged_by_its_own_rating() {
-        let ng = ngspice::Ngspice { binary: crate::Config::from_env().ngspice };
-        if ng.probe().is_none() {
-            return;
-        }
-        // 5 V across 47 Ω is about half a watt.
-        let mut c: Circuit = serde_json::from_str(
-            r#"{"parts": [
-                {"id": "B1", "kind": "battery", "legs": [{"row": 1, "col": "L+"}, {"row": 1, "col": "L-"}], "value": 5.0},
-                {"id": "R1", "kind": "resistor", "legs": [{"row": 3, "col": "L+"}, {"row": 3, "col": "L-"}], "value": 47.0}
-            ]}"#,
-        )
-        .unwrap();
-        let checks = run(&c, &ng).checks.unwrap();
-        assert!(!checks.pass && checks.findings[0].headline.contains("1/4 W"), "{checks:#?}");
-        c.part_mut("R1").unwrap().rating = Some(1.0);
-        assert!(run(&c, &ng).checks.unwrap().pass);
-    }
-
-    #[test]
     fn pressing_the_button_lights_the_led() {
         let ng = ngspice::Ngspice { binary: crate::Config::from_env().ngspice };
         if ng.probe().is_none() {

@@ -3,7 +3,6 @@
 
 use super::{Checks, Finding, Fix, PEAK_WINDOW, Severity, SimResult};
 use crate::circuit::{Circuit, Col, Hole, Kind, Part, fmt_si};
-use crate::library;
 use std::collections::BTreeMap;
 
 const LED_MIN_A: f64 = 0.5e-3;
@@ -96,14 +95,14 @@ pub fn analyze(circuit: &Circuit, sim: &SimResult) -> Checks {
                 }
             }
             Kind::Resistor => {
-                if let (Some(i), Some(ohms), Some(rated)) = (i, part.value, library::rating(part)) {
+                if let (Some(i), Some(ohms)) = (i, part.value) {
                     let watts = i * i * ohms;
-                    if watts > rated {
+                    if watts > 0.25 {
                         findings.push(finding(
                             part,
                             Severity::Fault,
-                            format!("{} dissipates {:.2} W, over its {} rating.", part.id, watts, library::fmt_rating(part.kind, rated)),
-                            format!("{:.1} mA through {}. It would overheat; use a bigger resistance or a higher-wattage part.", milliamps(i), fmt_si(ohms, "Ω")),
+                            format!("{} dissipates {:.2} W, over a 1/4 W rating.", part.id, watts),
+                            format!("{:.1} mA through {}. It would overheat; use a bigger resistance.", milliamps(i), fmt_si(ohms, "Ω")),
                             part.legs.clone(),
                         ));
                     }
@@ -116,14 +115,16 @@ pub fn analyze(circuit: &Circuit, sim: &SimResult) -> Checks {
                     Some((time, series)) => sustained(time, series),
                     None => sim.leg_current.get(&key).copied(),
                 };
-                if let Some(ib) = ib && ib > BASE_MAX_A {
-                    findings.push(finding(
-                        part,
-                        Severity::Fault,
-                        format!("{} base current is {:.1} mA.", part.id, milliamps(ib)),
-                        "The base needs a resistor (1 kΩ–10 kΩ is typical) or the transistor will be damaged.".into(),
-                        vec![part.legs[1]],
-                    ));
+                if let Some(ib) = ib {
+                    if ib > BASE_MAX_A {
+                        findings.push(finding(
+                            part,
+                            Severity::Fault,
+                            format!("{} base current is {:.1} mA.", part.id, milliamps(ib)),
+                            "The base needs a resistor (1 kΩ–10 kΩ is typical) or the transistor will be damaged.".into(),
+                            vec![part.legs[1]],
+                        ));
+                    }
                 }
             }
             _ => {}
@@ -255,12 +256,10 @@ fn dark_led(circuit: &Circuit, part: &Part, amps: f64, va: f64, vc: f64, nets: &
                 va - vc
             )
         } else {
-            let ideal = (battery - 2.0) / 0.010;
-            let ohms = library::nearest_standard(Kind::Resistor, ideal).unwrap_or(ideal);
             format!(
                 "The circuit is complete, but there is too much resistance in series. For about 10 mA from {}, use around {} in series with {id}.",
                 fmt_si(battery, "V"),
-                fmt_si(ohms, "Ω")
+                fmt_si(((battery - 2.0) / 0.010).round(), "Ω")
             )
         };
         return fault(format!("{base}, too little to light."), detail, vec![anode, cathode], None);

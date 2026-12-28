@@ -1,6 +1,6 @@
 /target
 
-# secrets - never commit API keys
+# secrets - never commit your Gemini key
 .env
 
 lab_partner_report*.md
