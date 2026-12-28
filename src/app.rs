@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, channel};
 use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, Sense, Stroke, vec2};
 
 use crate::assistant::{self, Issue, Reply, Turn};
+use crate::library;
 use crate::circuit::{self, Circuit, Kind, LED_COLORS, WIRE_COLORS, fmt_si, parse_si};
 use crate::sim::checks::milliamps;
 use crate::sim::{self, Severity, ngspice::Ngspice};
@@ -624,13 +625,7 @@ impl App {
         ui.label(RichText::new(part.kind.blurb()).color(theme::DIM).size(12.0));
         ui.add_space(8.0);
 
-        let presets: &[f64] = match part.kind {
-            Kind::Battery => &[1.5, 3.0, 3.3, 5.0, 9.0, 12.0],
-            Kind::Resistor => &[10.0, 100.0, 220.0, 330.0, 470.0, 1e3, 2.2e3, 4.7e3, 10e3, 47e3, 100e3, 1e6],
-            Kind::Pot => &[1e3, 10e3, 100e3],
-            Kind::Capacitor => &[100e-12, 10e-9, 100e-9, 1e-6, 10e-6, 100e-6],
-            _ => &[],
-        };
+        let presets = library::common_values(part.kind);
         if let (Some(unit), Some(v)) = (part.kind.unit(), part.value) {
             // Free-typed value with SI suffixes, plus common presets.
             let key = format!("{}@{v}", part.id);
@@ -652,6 +647,47 @@ impl App {
                         if ui.selectable_label(part.value == Some(*pv), fmt_si(*pv, unit)).clicked() {
                             part.value = Some(*pv);
                             self.value_text.1 = fmt_si(*pv, unit);
+                        }
+                    }
+                });
+            });
+            // Real parts come in fixed values: step through them, and point out ones you can't buy.
+            if !library::standard_values(part.kind).is_empty() {
+                let v = part.value.unwrap_or(v);
+                let mut pick = None;
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Step").color(theme::DIM));
+                    for (text, to, hint) in [
+                        ("−", library::step_down(part.kind, v), "Next lower standard value"),
+                        ("+", library::step_up(part.kind, v), "Next higher standard value"),
+                    ] {
+                        if ui.add_enabled(to.is_some(), egui::Button::new(text)).on_hover_text(hint).clicked() {
+                            pick = to;
+                        }
+                    }
+                    if !library::is_standard(part.kind, v) && let Some(near) = library::nearest_standard(part.kind, v) {
+                        let hint = format!("{} isn't a {} value, so you may not find this part. This is the closest one.", fmt_si(v, unit), library::series_name(part.kind));
+                        if ui.button(format!("Use {}", fmt_si(near, unit))).on_hover_text(hint).clicked() {
+                            pick = Some(near);
+                        }
+                    }
+                });
+                if !library::is_standard(part.kind, v) {
+                    ui.label(RichText::new(format!("{} isn't a standard value.", fmt_si(v, unit))).color(theme::DIM).size(12.0));
+                }
+                if let Some(p) = pick {
+                    part.value = Some(p);
+                    self.value_text.1 = fmt_si(p, unit);
+                }
+            }
+        }
+        if let Some(rated) = library::rating(part) {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Rating").color(theme::DIM));
+                egui::ComboBox::from_id_salt("rating").selected_text(library::fmt_rating(part.kind, rated)).width(80.0).show_ui(ui, |ui| {
+                    for r in library::rating_choices(part.kind) {
+                        if ui.selectable_label(rated == *r, library::fmt_rating(part.kind, *r)).clicked() {
+                            part.rating = Some(*r);
                         }
                     }
                 });
@@ -731,6 +767,20 @@ impl App {
                 ui.end_row();
             }
         });
+
+        // Catalog numbers, so in the plain text color rather than the simulator's green.
+        if let Some(l) = library::limits(part.kind) {
+            ui.add_space(8.0);
+            ui.label(RichText::new(format!("Datasheet limits ({})", l.model)).font(FontId::proportional(11.0)).strong().color(theme::DIM))
+                .on_hover_text("Typical maximums for this kind of part. Check the datasheet of the one you have.");
+            egui::Grid::new("limits").num_columns(2).spacing(vec2(12.0, 4.0)).show(ui, |ui| {
+                for lim in l.limits {
+                    ui.label(dim(lim.name));
+                    ui.label(RichText::new(fmt_si(lim.max, lim.unit)).monospace());
+                    ui.end_row();
+                }
+            });
+        }
 
         ui.add_space(8.0);
         let mut delete = false;

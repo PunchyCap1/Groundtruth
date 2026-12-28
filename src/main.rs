@@ -1,6 +1,7 @@
 mod app;
 mod assistant;
 mod circuit;
+mod library;
 mod settings;
 mod sim;
 mod ui;

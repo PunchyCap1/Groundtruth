@@ -222,6 +222,10 @@ pub struct Part {
     pub legs: Vec<Hole>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<f64>,
+    /// Chosen rating: watts for a resistor, volts for a capacitor. None means the
+    /// usual one; read it through [`crate::library::rating`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
     /// Wire or LED color name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -256,6 +260,9 @@ impl Part {
         if let (Some(v), Some(unit)) = (self.value, self.kind.unit()) {
             s.push(' ');
             s.push_str(&fmt_si(v, unit));
+        }
+        if let (Some(r), Some(unit)) = (self.rating, crate::library::rating_unit(self.kind)) {
+            s.push_str(&format!(", rated {r} {unit}"));
         }
         if let Some(c) = &self.color {
             s.push_str(&format!(" ({c})"));
@@ -372,7 +379,7 @@ impl Circuit {
             Kind::Wire => Some(WIRE_COLORS[self.parts.iter().filter(|p| p.kind == Kind::Wire).count() % WIRE_COLORS.len()].to_string()),
             _ => None,
         };
-        self.parts.push(Part { id: id.clone(), kind, legs, value: kind.default_value(), color, pressed: false, wiper: 0.5, light: 0.5 });
+        self.parts.push(Part { id: id.clone(), kind, legs, value: kind.default_value(), rating: None, color, pressed: false, wiper: 0.5, light: 0.5 });
         Some(id)
     }
 
@@ -405,7 +412,7 @@ impl Circuit {
             Kind::Wire => Some(WIRE_COLORS[self.parts.iter().filter(|p| p.kind == Kind::Wire).count() % WIRE_COLORS.len()].to_string()),
             _ => None,
         };
-        self.parts.push(Part { id: id.clone(), kind, legs, value: kind.default_value(), color, pressed: false, wiper: 0.5, light: 0.5 });
+        self.parts.push(Part { id: id.clone(), kind, legs, value: kind.default_value(), rating: None, color, pressed: false, wiper: 0.5, light: 0.5 });
         Some(id)
     }
 
@@ -430,6 +437,9 @@ impl Circuit {
             }
             if let Some(v) = p.value {
                 ensure!(v.is_finite() && v > 0.0, "{} has an invalid value ({v})", p.id);
+            }
+            if let Some(r) = p.rating {
+                ensure!(r.is_finite() && r > 0.0, "{} has an invalid rating ({r})", p.id);
             }
         }
         Ok(())

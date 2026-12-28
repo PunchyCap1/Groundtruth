@@ -98,7 +98,7 @@ Keys you save in the app are kept in the macOS Keychain, Windows Credential Mana
 
 1. **Editor.** Parts snap onto breadboard holes. Holes a–e and f–j in the same row are connected, plus four power rails, just like a real breadboard.
 2. **Simulation.** Every edit rebuilds a SPICE netlist and runs ngspice on a background thread. Zero-volt sources act as ammeters on the parts' legs. Circuits with capacitors run as a live transient simulation.
-3. **Rule checks.** The checker reports faults in plain language: an LED in the wrong row, backwards, or without a resistor; a shorted battery; a resistor over its 1/4 W rating; a transistor base drawing too much current. When it knows which leg to move, it offers **Apply fix**.
+3. **Rule checks.** The checker reports faults in plain language: an LED in the wrong row, backwards, or without a resistor; a shorted battery; a resistor over its power rating; a transistor base drawing too much current. When it knows which leg to move, it offers **Apply fix**.
 4. **Lab partner.** The model gets the circuit, the simulated numbers, the rule findings and the netlist. It replies with a message, issues tied to parts, and ideas to try.
 
 ## Development
@@ -125,6 +125,7 @@ For development, keys and settings can also come from a `.env` file. Copy `.env.
 | Path | What's there |
 | --- | --- |
 | `src/circuit.rs` | Holes, parts, circuits, value parsing |
+| `src/library.rs` | Standard part values, ratings and datasheet limits |
 | `src/sim/` | Netlist builder, ngspice runner, rule checks |
 | `src/assistant/` | Lab partner: prompt, providers, number check |
 | `src/settings.rs` | Provider settings and key storage |
@@ -135,6 +136,6 @@ For development, keys and settings can also come from a `.env` file. Copy `.env.
 ## What's next
 
 - Check the simulation against measurements from real breadboard circuits.
-- Standard part values and ratings.
+- Checks for every part's datasheet limits.
 - Plugins, with the lab partner as the first one.
 - More parts, starting with the 555 timer.

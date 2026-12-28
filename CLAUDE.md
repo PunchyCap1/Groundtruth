@@ -36,6 +36,7 @@ Don't start tier 2 or 3 work while tier 1 is broken. When unsure, ask which tier
 ## Repo layout
 
 - `src/circuit.rs`: holes, parts, circuits, SI value parsing
+- `src/library.rs`: standard values (E-series), ratings and datasheet limits
 - `src/sim/`: netlist builder, ngspice runner, rule checks
 - `src/assistant/`: lab partner (prompt, board snapshot, providers, number check)
 - `src/settings.rs`, `src/ui/lab_partner_setup.rs`: provider/model settings and OS keychain
