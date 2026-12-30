@@ -1,0 +1,127 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds every platform and creates a DRAFT release to review and publish by hand.
+# A manual run builds the same files but only uploads them as workflow artifacts.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Pinned: the runner's glibc is the oldest one the Linux binary runs on (2.39).
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # No build cache here: release binaries are always built from scratch.
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Builds are native, so a runner image that changes architecture must fail, not mislabel the archive.
+      - name: Check the runner matches the target
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustc -vV | grep -x "host: $TARGET"
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # Tag runs are named after the tag, manual runs after the commit (branch names can contain slashes).
+      - name: Package
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || github.sha }}
+        run: |
+          name="groundtruth-$VERSION-$TARGET"
+          bin="${CARGO_TARGET_DIR:-target}/release/Groundtruth"
+          mkdir -p "dist/$name"
+          if [[ "$TARGET" == *windows* ]]; then bin="$bin.exe"; fi
+          cp "$bin" README.md "dist/$name/"
+          cp -R circuits "dist/$name/"
+          if [[ -f LICENSE ]]; then cp LICENSE "dist/$name/"; fi
+          cd dist
+          if [[ "$TARGET" == *windows* ]]; then
+            7z a -tzip "$name.zip" "$name"
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: build-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: build-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- groundtruth-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: draft release
+    if: github.event_name == 'push'
+    needs: checksums
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: dist
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          NOTES: |
+            Unsigned builds for Linux (x86_64), macOS (Apple silicon) and Windows (x86_64).
+            ngspice is not included and must be installed separately; see Download in the README.
+        run: gh release create "$TAG" --draft --verify-tag --title "Ground Truth $TAG" --notes "$NOTES" dist/*

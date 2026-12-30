@@ -35,7 +35,15 @@ The simulator supplies the numbers; Gemini supplies the teaching. Every voltage 
 3. **Rule checks.** A checker reads the simulated numbers and reports faults in plain language: an LED that draws no current, an LED plugged in backwards, too much current with no resistor, a shorted battery, a leg in the wrong row. Faults it can fix get an **apply fix** button.
 4. **Lab partner.** Gemini receives the circuit, the nets, the ngspice results, the rule findings and the netlist, and replies with structured JSON: a message, issues tied to part ids (hover one to highlight the parts), and ideas to try.
 
-## Running it
+## Download
+
+Once a release is published, builds for Linux (x86_64, glibc 2.39 or newer, such as Ubuntu 24.04), macOS (Apple silicon) and Windows (x86_64) appear on the [Releases page](https://github.com/PunchyCap1/Groundtruth/releases). If nothing is listed there yet, build from source as below.
+
+- **ngspice is not included.** Install [ngspice](https://ngspice.sourceforge.io/) separately, or the app opens but can't simulate. If it isn't on your PATH, set `NGSPICE_PATH` to its full path. On Windows, point `NGSPICE_PATH` at `ngspice_con.exe`, because `ngspice.exe` is the windowed version and the app can't read its output.
+- **The builds are unsigned**, so macOS and Windows may warn about them or block them the first time. `SHA256SUMS` lists each archive's checksum.
+- For settings, such as `NGSPICE_PATH` or `GEMINI_API_KEY` for the lab partner, put a `.env` file next to the app with one `NAME=value` per line. Put Windows paths in single quotes, like `NGSPICE_PATH='C:\path\to\ngspice_con.exe'`, or the backslashes make the line unreadable.
+
+## Running it from source
 
 You need Rust and [ngspice](https://ngspice.sourceforge.io/) on your PATH (`brew install ngspice` on macOS, `sudo apt install ngspice` on Debian/Ubuntu).
 
