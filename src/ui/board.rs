@@ -190,22 +190,22 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
             Drag::Body { id, grab, start } => {
                 let delta = m - *grab;
                 let moved: Option<Vec<Hole>> = start.iter().map(|h| g.nearest(g.hole(*h) + delta)).collect();
-                if let (Some(legs), Some(part)) = (moved, circuit.part(id)) {
-                    if legs != part.legs && circuit.fits(&legs, Some(id)) {
-                        circuit.part_mut(id).unwrap().legs = legs;
-                    }
+                if let (Some(legs), Some(part)) = (moved, circuit.part(id))
+                    && legs != part.legs
+                    && circuit.fits(&legs, Some(id))
+                {
+                    circuit.part_mut(id).unwrap().legs = legs;
                 }
             }
             Drag::NewWire { .. } => {}
         }
     }
     if resp.drag_stopped() {
-        if let (Some(Drag::NewWire { from }), Some(m)) = (&ed.drag, pointer) {
-            if let Some(to) = g.nearest(m).filter(|to| to != from && circuit.occupant(*to).is_none()) {
-                if let Some(id) = circuit.add_with_legs(Kind::Wire, vec![*from, to]) {
-                    ed.selected = Some(id);
-                }
-            }
+        if let (Some(Drag::NewWire { from }), Some(m)) = (&ed.drag, pointer)
+            && let Some(to) = g.nearest(m).filter(|to| to != from && circuit.occupant(*to).is_none())
+            && let Some(id) = circuit.add_with_legs(Kind::Wire, vec![*from, to])
+        {
+            ed.selected = Some(id);
         }
         ed.drag = None;
     }
@@ -362,27 +362,28 @@ pub fn show(ui: &mut egui::Ui, circuit: &mut Circuit, ed: &mut Editor, view: &Vi
     }
 
     // ---- Hover info ----------------------------------------------------------
-    if ed.drag.is_none() && palette_hover.is_none() {
-        if let Some(m) = pointer.filter(|m| rect.contains(*m)) {
-            let on_part = part_at(&g, circuit, m).or_else(|| hovered_hole.and_then(|h| circuit.occupant(h)).map(|(p, _)| p));
-            if let Some(part) = on_part {
-                let mut text = part.describe();
-                if let Some(i) = view.sim.and_then(|s| s.current(&part.id)) {
-                    text.push_str(&format!("\n{:.2} mA", milliamps(shown_current(part.kind, i))));
-                }
-                for (leg, h) in part.legs.iter().enumerate() {
-                    let v = view.sim.and_then(|s| s.voltage(h)).map(|v| format!("  {v:.2} V")).unwrap_or_default();
-                    text.push_str(&format!("\n{}: {}{v}", part.kind.leg_names()[leg], h.short()));
-                }
-                resp.clone().on_hover_text_at_pointer(text);
-            } else if let Some(h) = hovered_hole {
-                let mut text = format!("{}  ·  net {}", h.label(), h.net_key());
-                if let Some(v) = view.sim.and_then(|s| s.voltage(&h)) {
-                    text.push_str(&format!("\n{v:.2} V"));
-                }
-                text.push_str("\ndrag from here to draw a wire");
-                resp.clone().on_hover_text_at_pointer(text);
+    if ed.drag.is_none()
+        && palette_hover.is_none()
+        && let Some(m) = pointer.filter(|m| rect.contains(*m))
+    {
+        let on_part = part_at(&g, circuit, m).or_else(|| hovered_hole.and_then(|h| circuit.occupant(h)).map(|(p, _)| p));
+        if let Some(part) = on_part {
+            let mut text = part.describe();
+            if let Some(i) = view.sim.and_then(|s| s.current(&part.id)) {
+                text.push_str(&format!("\n{:.2} mA", milliamps(shown_current(part.kind, i))));
             }
+            for (leg, h) in part.legs.iter().enumerate() {
+                let v = view.sim.and_then(|s| s.voltage(h)).map(|v| format!("  {v:.2} V")).unwrap_or_default();
+                text.push_str(&format!("\n{}: {}{v}", part.kind.leg_names()[leg], h.short()));
+            }
+            resp.clone().on_hover_text_at_pointer(text);
+        } else if let Some(h) = hovered_hole {
+            let mut text = format!("{}  ·  net {}", h.label(), h.net_key());
+            if let Some(v) = view.sim.and_then(|s| s.voltage(&h)) {
+                text.push_str(&format!("\n{v:.2} V"));
+            }
+            text.push_str("\ndrag from here to draw a wire");
+            resp.clone().on_hover_text_at_pointer(text);
         }
     }
     if ed.drag.is_some() || palette_hover.is_some() {

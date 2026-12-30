@@ -473,7 +473,7 @@ pub fn examples() -> Vec<Circuit> {
 pub fn fmt_si(v: f64, unit: &str) -> String {
     let a = v.abs();
     let (scale, prefix) = match a {
-        a if a == 0.0 => (1.0, ""),
+        0.0 => (1.0, ""),
         a if a >= 1e6 => (1e6, "M"),
         a if a >= 1e3 => (1e3, "k"),
         a if a >= 1.0 => (1.0, ""),

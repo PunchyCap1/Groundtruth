@@ -115,16 +115,16 @@ pub fn analyze(circuit: &Circuit, sim: &SimResult) -> Checks {
                     Some((time, series)) => sustained(time, series),
                     None => sim.leg_current.get(&key).copied(),
                 };
-                if let Some(ib) = ib {
-                    if ib > BASE_MAX_A {
-                        findings.push(finding(
-                            part,
-                            Severity::Fault,
-                            format!("{} base current is {:.1} mA.", part.id, milliamps(ib)),
-                            "The base needs a resistor (1 kΩ–10 kΩ is typical) or the transistor will be damaged.".into(),
-                            vec![part.legs[1]],
-                        ));
-                    }
+                if let Some(ib) = ib
+                    && ib > BASE_MAX_A
+                {
+                    findings.push(finding(
+                        part,
+                        Severity::Fault,
+                        format!("{} base current is {:.1} mA.", part.id, milliamps(ib)),
+                        "The base needs a resistor (1 kΩ–10 kΩ is typical) or the transistor will be damaged.".into(),
+                        vec![part.legs[1]],
+                    ));
                 }
             }
             _ => {}
