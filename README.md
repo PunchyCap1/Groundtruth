@@ -71,3 +71,7 @@ Every example in `circuits/` has an `expect` block that the tests check against 
 - Probe a physical breadboard with an Arduino UNO Q and compare the real readings with the simulation.
 - More parts, starting with the 555 timer.
 - Talk to the lab partner by voice with the Gemini Live API.
+
+## License
+
+Released under the [MIT License](LICENSE).
