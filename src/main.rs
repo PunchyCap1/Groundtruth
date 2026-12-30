@@ -22,6 +22,11 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> Self {
         let _ = dotenvy::dotenv();
+        // A downloaded app may start in another folder, so also read the `.env` next to the binary.
+        // Variables that are already set win.
+        if let Some(dir) = std::env::current_exe().ok().as_deref().and_then(|exe| exe.parent()) {
+            let _ = dotenvy::from_path(dir.join(".env"));
+        }
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
         Self {
             gemini_api_key: var("GEMINI_API_KEY"),
